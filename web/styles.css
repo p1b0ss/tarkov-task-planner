@@ -1506,3 +1506,23 @@ textarea:focus-visible,
   line-height: 14px;
   text-align: center;
 }
+
+/* Raid item checklist */
+.raid-items {
+  margin: 10px 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: rgb(255 255 255 / 3%);
+}
+.raid-items[hidden] { display: none; }
+.raid-items-title { display: block; margin-bottom: 4px; }
+.raid-items-group { margin-top: 8px; }
+.raid-items-head { margin-bottom: 4px; color: #b9c4d2; font-size: 12px; }
+.raid-item { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 12px; cursor: pointer; }
+.raid-item input { width: 14px; height: 14px; }
+.raid-item img { width: 26px; height: 26px; object-fit: contain; }
+.raid-item-text { display: flex; flex-direction: column; min-width: 0; }
+.raid-item-name { color: #fff; font-weight: 600; }
+.raid-item-tasks { color: #9aa7b5; font-size: 11px; }
+.raid-items-missing { margin-top: 8px; color: #e0a86a; font-size: 11px; }

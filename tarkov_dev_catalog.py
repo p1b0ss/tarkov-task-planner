@@ -386,9 +386,60 @@ def _task_details(
                 count = 0
             if count > 1:
                 objective["target_count"] = count
+            objective["type"] = str(raw_objective.get("type") or "")
+            raw_items = raw_objective.get("items")
+            if isinstance(raw_items, list) and raw_items:
+                objective["item_ids"] = [str(item) for item in raw_items if isinstance(item, str)]
             objectives.append(objective)
     if not objectives:
         raise CatalogError("Tarkov.dev 没有为该任务提供可用目标。")
+
+    required_items: list[dict[str, Any]] = []
+    for objective in objectives:
+        kind = objective.get("type") or ""
+        if kind not in {"mark", "plantItem", "plantQuestItem"}:
+            continue
+        count = int(objective.get("target_count") or 1)
+        item_ids = objective.get("item_ids") or []
+        if item_ids:
+            for item_id in item_ids:
+                item = items.get(item_id, {}) if isinstance(items, dict) else {}
+                if not isinstance(item, dict):
+                    item = {}
+                name = _item_name(item_id, item, item_names_zh, item_names_en)
+                if not name or name.startswith("未知物品"):
+                    continue
+                required_items.append({
+                    "item_id": item_id,
+                    "name": name,
+                    "icon_url": str(item.get("iconLink") or f"https://assets.tarkov.dev/{item_id}-icon.webp"),
+                    "count": count,
+                    "kind": kind,
+                    "objective": objective["text"],
+                })
+        elif kind == "plantQuestItem":
+            required_items.append({
+                "item_id": "",
+                "name": objective["text"],
+                "icon_url": "",
+                "count": count,
+                "kind": kind,
+                "objective": objective["text"],
+            })
+        elif kind == "mark":
+            label = objective["text"]
+            if "MS2000" in label:
+                label = "MS2000 指示器"
+            elif "信号干扰器" in label:
+                label = "信号干扰器"
+            required_items.append({
+                "item_id": "",
+                "name": label,
+                "icon_url": "",
+                "count": count,
+                "kind": kind,
+                "objective": objective["text"],
+            })
 
     trader_names = _trader_names(traders, trader_names_zh, trader_names_en)
     task_names: dict[str, str] = {}
@@ -455,6 +506,7 @@ def _task_details(
         "objectives": objectives,
         "prerequisites": prerequisites,
         "key_requirements": key_requirements,
+        "required_items": required_items,
         "map_points": map_points,
         "source_url": f"https://tarkov.dev/task/{task_id}" if TASK_ID_PATTERN.fullmatch(task_id) else "",
         "map_ids": sorted({str(map_id).lower() for objective in raw_objectives or []

@@ -4612,8 +4612,16 @@ function mapTaskDisplayEntries(markers, tasks, contexts) {
   return entries;
 }
 
+const KILL_TASK_PATTERN = /消灭|击杀|杀死|击毙|刺杀|斩首|\bkill\b|eliminat/i;
+
+function isKillTaskMarker(marker) {
+  const text = `${marker?.task_title || ""} ${marker?.title || ""} ${marker?.description || ""}`;
+  return KILL_TASK_PATTERN.test(text);
+}
+
 function renderMapTargets(markers, tasks = []) {
   if (mapView?.reference_material || mapView?.reference_only) markers = [];
+  markers = (markers || []).filter((marker) => !isKillTaskMarker(marker));
   hideMapTooltip();
   elements.mapTargetList.replaceChildren();
   elements.mapMarkers.replaceChildren();
@@ -5910,7 +5918,7 @@ function raidVisitOrder(start, targets, exit, ratio) {
 const raidPlan = { seen: new Set(), map: null, start: null, picking: false, ids: new Set() };
 const raidPanel = document.createElement('section');
 raidPanel.className = 'panel';
-raidPanel.innerHTML = `<h2>本局路线</h2><p>①选择地图 → ②点出生位置 → ③选择可用撤离点，自动规划全部任务</p><button id="raidChooseMap" class="button">选择本局地图</button><div id="raidTasks"></div><button id="raidStart" class="button">在地图上点出生位置</button><label>撤离点（请核对游戏内可用条件）<select id="raidExit"></select></label><button id="raidBuild" class="button">生成建议路线</button><p id="raidStatus" role="status"></p><ol id="raidSteps"></ol>`;
+raidPanel.innerHTML = `<h2>本局路线</h2><p>①选择地图 → ②点出生位置 → ③选择可用撤离点，自动规划全部任务</p><button id="raidChooseMap" class="button">选择本局地图</button><div id="raidTasks"></div><button id="raidStart" class="button">在地图上点出生位置</button><label>撤离点（请核对游戏内可用条件）<select id="raidExit"></select></label><button id="raidBuild" class="button">生成建议路线</button><p id="raidStatus" role="status"></p><div id="raidItemsPanel" class="raid-items" hidden></div><ol id="raidSteps"></ol>`;
 document.getElementById('mapPlannerPanel').prepend(raidPanel);
 const raidDialog = document.createElement('dialog');
 raidDialog.innerHTML = '<h2>这局想打哪张地图？</h2><select id="raidMapChoice"></select><button id="raidMapConfirm" class="button">选这张地图</button><button id="raidMapLater" class="button">稍后选择</button>';
@@ -5953,6 +5961,86 @@ function raidPopulate(view) {
   for(const item of view.annotations||[]) if(item.categories?.includes('pmc-exit')) exits.add(new Option(item.title,item.id));
   if(!changed) exits.value=previous;
   raidById('raidStatus').textContent='无需勾选任务；缺少钥匙的任务自动跳过。路线为访问顺序示意，不包含障碍物绕行判断。';
+  loadRaidItems(view);
+}
+
+let raidItemsRequest = 0;
+async function loadRaidItems(view) {
+  const panel = document.getElementById('raidItemsPanel');
+  if (!panel || !view || view.reference_only || view.reference_material) return;
+  const token = ++raidItemsRequest;
+  panel.hidden = false;
+  panel.textContent = '正在整理携带清单…';
+  try {
+    const params = new URLSearchParams({ map_id: view.map_id, source: view.source_provider || 'tarkov.dev' });
+    const data = await request(`/api/raid-items?${params}`);
+    if (token !== raidItemsRequest) return;
+    renderRaidItems(panel, data);
+  } catch (error) {
+    if (token === raidItemsRequest) panel.textContent = `携带清单读取失败：${error.message}`;
+  }
+}
+
+function raidItemRow(row) {
+  const label = document.createElement('label');
+  label.className = 'raid-item';
+  const check = document.createElement('input');
+  check.type = 'checkbox';
+  label.append(check);
+  if (row.icon_url) {
+    const icon = document.createElement('img');
+    icon.src = row.icon_url;
+    icon.alt = '';
+    icon.loading = 'lazy';
+    label.append(icon);
+  }
+  const text = document.createElement('span');
+  text.className = 'raid-item-text';
+  const name = document.createElement('span');
+  name.className = 'raid-item-name';
+  name.textContent = `${row.name}${Number(row.count) > 1 ? ` ×${row.count}` : ''}`;
+  text.append(name);
+  if (row.tasks && row.tasks.length) {
+    const tasks = document.createElement('span');
+    tasks.className = 'raid-item-tasks';
+    tasks.textContent = row.tasks.join('、');
+    text.append(tasks);
+  }
+  label.append(text);
+  return label;
+}
+
+function renderRaidItems(panel, data) {
+  panel.replaceChildren();
+  const keys = data.keys || [];
+  const items = data.items || [];
+  if (!keys.length && !items.length) {
+    panel.hidden = true;
+    return;
+  }
+  const title = document.createElement('strong');
+  title.className = 'raid-items-title';
+  title.textContent = '本局携带清单';
+  panel.append(title);
+  const addGroup = (labelText, rows) => {
+    if (!rows.length) return;
+    const group = document.createElement('div');
+    group.className = 'raid-items-group';
+    const head = document.createElement('div');
+    head.className = 'raid-items-head';
+    head.textContent = labelText;
+    group.append(head);
+    for (const row of rows) group.append(raidItemRow(row));
+    panel.append(group);
+  };
+  addGroup('钥匙', keys);
+  addGroup('标记 / 放置的物品', items);
+  if (data.missing && data.missing.length) {
+    const missing = document.createElement('div');
+    missing.className = 'raid-items-missing';
+    missing.textContent = `部分任务资料读取失败：${data.missing.join('、')}`;
+    panel.append(missing);
+  }
 }
 raidById('raidExit').onchange=()=>{raidClear();if(raidPlan.start) raidById('raidBuild').click();};
 raidById('raidStart').onclick=()=>{setMapDrawingMode(false);raidPlan.picking=true;raidById('raidStatus').textContent='请在底图上点击出生位置。';elements.mapImageFrame.scrollIntoView({behavior:'smooth'});};
@@ -6005,6 +6093,7 @@ raidById('raidBuild').onclick=()=>{
   if(!mapView || mapView.map_id!==raidPlan.map || !raidPlan.start) {raidById('raidStatus').textContent='请先选择地图并点击出生位置。';return;}
   const exit=(mapView.annotations||[]).find(x=>x.id===raidById('raidExit').value);
   const points=(mapView.markers||[]).filter(marker=>{
+    if(isKillTaskMarker(marker)) return false;
     const task=(state?.tasks||[]).find(t=>String(t.id)===String(marker.task_id));
     if(!task || task.state==='completed' || task.state==='done' || taskHiddenByKey(task)) return false;
     if(!Number.isFinite(marker.x_percent)||!Number.isFinite(marker.y_percent)) return false;

@@ -19,7 +19,8 @@ Get `TarkovTasks-1.4.2-portable.zip` from [Releases](https://github.com/p1b0ss/t
 
 - **Screenshot recognition** — drag, paste or import a screenshot; supports the full all-trader task table and single-trader task pages.
 - **Map markers** — quest objectives, locations, PMC/Scav extracts, transits and possible boss spawns, with floor filtering.
-- **Suggested route** — choose a map, click your spawn point, pick an extract; every unfinished task with coordinates is included and ordered, key-locked tasks are skipped.
+- **Suggested route** — choose a map, click your spawn point, pick an extract; every unfinished task with coordinates is included and ordered, key-locked tasks are skipped, and kill/eliminate objectives are not marked or routed.
+- **Packing list** — per map, a checklist of keys, markers (e.g. MS2000) and items to place, with counts and the tasks that need them.
 - **Boss clustering** — nearby spawn points collapse into one icon with a count; click to spread them out and show boss names.
 - **Local first** — tasks, map cache and logs live in `data\` next to the exe; no accounts and no cloud OCR.
 

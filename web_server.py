@@ -2059,6 +2059,67 @@ class AssistantState:
         except RuntimeError as error:
             raise APIError(str(error), 502) from error
 
+    def raid_items(self, map_id: str, provider: str | None = None) -> dict[str, Any]:
+        with self.lock:
+            profile_id = self.selected_profile_id
+        profile = next((item for item in self.profiles() if item.id == profile_id), None)
+        if profile is None:
+            raise APIError("找不到当前游戏档案", 404)
+        provider = validate_source(provider or self.source_for_profile(profile_id))
+        tasks = [task for task in self.store.list_tasks(profile_id) if task.state != "complete"]
+        tasks_by_id = {str(task.id): task for task in tasks}
+        view = self.map_view(map_id, "", provider)
+        task_ids: list[str] = []
+        for marker in view.get("markers") or []:
+            task_id = str(marker.get("task_id") or "")
+            if task_id in tasks_by_id and task_id not in task_ids:
+                task_ids.append(task_id)
+        cache = getattr(self, "_raid_items_cache", None)
+        if cache is None:
+            cache = self._raid_items_cache = {}
+        cache_key = (profile_id, provider, map_id, tuple(sorted(task_ids)))
+        cached = cache.get(cache_key)
+        if cached and time.time() - cached[0] < 300:
+            return cached[1]
+        keys: dict[str, dict[str, Any]] = {}
+        items: dict[str, dict[str, Any]] = {}
+        missing: list[str] = []
+        for task_id in task_ids:
+            task = tasks_by_id[task_id]
+            if not getattr(task, "source_task_id", ""):
+                continue
+            try:
+                detail = self.sources.task_detail(provider, task.source_task_id, profile.game_mode)
+            except CatalogError:
+                missing.append(task.title)
+                continue
+            for key in detail.get("key_requirements") or []:
+                map_ids = key.get("map_ids") or []
+                if map_ids and map_id not in map_ids:
+                    continue
+                slot = keys.setdefault(str(key.get("item_id") or key.get("name")), {
+                    "name": key.get("name") or "钥匙",
+                    "icon_url": key.get("image_url") or "",
+                    "tasks": [],
+                })
+                if task.title not in slot["tasks"]:
+                    slot["tasks"].append(task.title)
+            for item in detail.get("required_items") or []:
+                ident = str(item.get("item_id") or item.get("name") or "")
+                slot = items.setdefault(ident, {
+                    "name": item.get("name") or "任务物品",
+                    "icon_url": item.get("icon_url") or "",
+                    "count": 0,
+                    "kind": item.get("kind") or "",
+                    "tasks": [],
+                })
+                slot["count"] = int(slot.get("count") or 0) + int(item.get("count") or 1)
+                if task.title not in slot["tasks"]:
+                    slot["tasks"].append(task.title)
+        result = {"keys": list(keys.values()), "items": list(items.values()), "missing": missing}
+        cache[cache_key] = (time.time(), result)
+        return result
+
     def map_view(self, map_id: str, floor_key: str = "", provider: str | None = None) -> dict[str, Any]:
         with self.lock:
             profile_id = self.selected_profile_id
@@ -2782,6 +2843,11 @@ def _make_handler(
                         query = parse_qs(urlparse(self.path).query)
                         force_refresh = query.get("refresh", [""])[0] == "1"
                         self._send_json(200, assistant.hideout_catalog(force_refresh))
+                    elif path == "/api/raid-items":
+                        query = parse_qs(urlparse(self.path).query)
+                        map_id = query.get("map_id", [""])[0]
+                        provider = self._request_source(assistant, query)
+                        self._send_json(200, assistant.raid_items(map_id, provider))
                     elif path == "/api/map":
                         query = parse_qs(urlparse(self.path).query)
                         map_id = query.get("map_id", [""])[0]
