@@ -5010,7 +5010,7 @@ async function loadMapView(requestedFloorKey = "") {
     const width = Number(result.floor?.width);
     const height = Number(result.floor?.height);
     elements.mapCanvas.style.aspectRatio = width > 0 && height > 0 ? `${width} / ${height}` : "auto";
-    updateBasePaths(result.image_url);
+    elements.mapImage.src = result.image_url || "";
     raidPopulate(result);
     const detailWarnings = result.detail_warnings || mapDetailWarnings;
     const hasMarkers = (result.markers || []).some((marker) => marker.point_kind !== "local");
@@ -6005,26 +6005,6 @@ function chineseMapLabel(title) {
   return names[title] || (/[A-Za-z]/.test(title || '') ? '' : title || '');
 }
 
-let basePathImageUrl='',basePathGeneration=0,basePathBlob=null;
-async function updateBasePaths(url=basePathImageUrl) {
-  basePathImageUrl=url; const generation=++basePathGeneration;
-  if(!url) return;
-  const old=basePathBlob; basePathBlob=null;
-  if(document.getElementById('showBasePaths').checked) {elements.mapImage.src=url;if(old) URL.revokeObjectURL(old);return;}
-  try {
-    const response=await fetch(url);if(!response.ok) throw Error('底图读取失败');
-    const svg=new DOMParser().parseFromString(await response.text(),'image/svg+xml');
-    if(generation!==basePathGeneration) return;
-    if(svg.querySelector('parsererror') || svg.documentElement.localName!=='svg') throw Error('当前底图不支持单独隐藏小路');
-    const paths=svg.querySelectorAll('[id="Path"]');
-    if(!paths.length) throw Error('当前底图没有可单独切换的黄色小路图层');
-    paths.forEach(x=>x.remove());
-    basePathBlob=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml'}));
-    elements.mapImage.src=basePathBlob;
-  } catch(error) { if(generation===basePathGeneration) {elements.mapImage.src=url;toast(error.message);} }
-  finally {if(old) URL.revokeObjectURL(old);}
-}
-document.getElementById('showBasePaths').onchange=()=>updateBasePaths();
 document.getElementById('showMyRoutes').onchange=event=>{
   raidOverlay.style.display=event.target.checked?'':'none';
   elements.mapDrawings.style.display=event.target.checked?'':'none';
