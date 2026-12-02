@@ -2778,6 +2778,12 @@ def _make_handler(
                         elif image[:4] == b"RIFF" and image[8:12] == b"WEBP":
                             content_type = "image/webp"
                         self._send(200, image, content_type)
+                    elif path == "/api/guides":
+                        query = parse_qs(urlparse(self.path).query)
+                        self._send_json(200, guide_index(query.get("title", [""])[0]))
+                    elif path == "/api/guide-image":
+                        query = parse_qs(urlparse(self.path).query)
+                        self._send(200, guide_image(query.get("title", [""])[0], query.get("name", [""])[0]), "image/png")
                     elif path == "/api/hideout":
                         query = parse_qs(urlparse(self.path).query)
                         force_refresh = query.get("refresh", [""])[0] == "1"
@@ -3115,6 +3121,63 @@ def _tcp_port(value: str) -> int:
     if not 0 <= port <= 65535:
         raise argparse.ArgumentTypeError("端口必须是 0-65535 的整数。")
     return port
+
+
+GUIDE_ROOT_NAME = "guides"
+GUIDE_MAX_IMAGES = 12
+GUIDE_MAX_BYTES = 8 * 1024 * 1024
+
+
+def _guides_root() -> Path | None:
+    try:
+        from app_paths import current_paths
+        return (current_paths().root / GUIDE_ROOT_NAME).resolve()
+    except Exception:
+        return None
+
+
+def guide_index(title: str) -> dict[str, Any]:
+    title = (title or "").strip()
+    empty = {"title": title, "images": []}
+    root = _guides_root()
+    if root is None or not title or len(title) > 120:
+        return empty
+    if any(part in title for part in ("/", "\\", "\x00")) or title in {".", ".."}:
+        return empty
+    try:
+        folder = (root / title).resolve()
+        if folder.parent != root or not folder.is_dir():
+            return empty
+        images = sorted(path.name for path in (folder / "images").glob("*.png") if path.is_file())
+    except OSError:
+        return empty
+    return {"title": title, "images": [
+        f"/api/guide-image?{urlencode({'title': title, 'name': name})}"
+        for name in images[:GUIDE_MAX_IMAGES]
+    ]}
+
+
+def guide_image(title: str, name: str) -> bytes:
+    root = _guides_root()
+    message = "没有这张指南图片。"
+    if root is None or not title or not name:
+        raise APIError(message, 404)
+    if any(part in title + name for part in ("/", "\\", "\x00")):
+        raise APIError(message, 404)
+    if title in {".", ".."} or name in {".", ".."}:
+        raise APIError(message, 404)
+    try:
+        folder = (root / title).resolve()
+        folder_images = (folder / "images").resolve()
+        path = (folder_images / name).resolve()
+        if folder.parent != root or path.parent != folder_images or not path.is_file():
+            raise APIError(message, 404)
+        data = path.read_bytes()
+    except OSError:
+        raise APIError(message, 404) from None
+    if len(data) > GUIDE_MAX_BYTES:
+        raise APIError("指南图片过大。", 413)
+    return data
 
 
 def _startup_options(argv: list[str] | None = None) -> argparse.Namespace:
