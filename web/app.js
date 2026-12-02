@@ -5917,6 +5917,7 @@ raidDialog.innerHTML = '<h2>这局想打哪张地图？</h2><select id="raidMapC
 document.body.append(raidDialog);
 const raidById = id => document.getElementById(id);
 const raidOverlay = document.createElementNS('http://www.w3.org/2000/svg','svg');
+raidOverlay.id='raidOverlay';
 raidOverlay.setAttribute('viewBox','0 0 100 100');
 raidOverlay.setAttribute('preserveAspectRatio','none');
 raidOverlay.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5';
@@ -5966,6 +5967,39 @@ elements.mapImageFrame.addEventListener('pointerdown',event=>{
   raidById('raidStatus').textContent='出生位置已选，请选择撤离点。';
   if(raidById('raidExit').value) raidById('raidBuild').click();
 },true);
+function mergeRaidStops(route, radius = 3) {
+  if (route.length <= 2) {
+    return route.map((point, index) => ({
+      x: point.x_percent, y: point.y_percent, floor: point.floor_key || "",
+      points: [point], isStart: index === 0, isExit: index === route.length - 1,
+    }));
+  }
+  const start = route[0];
+  const exit = route[route.length - 1];
+  const clusters = [];
+  for (const point of route.slice(1, -1)) {
+    let target = null;
+    for (const cluster of clusters) {
+      if (Math.hypot(cluster.x - point.x_percent, cluster.y - point.y_percent) <= radius) {
+        target = cluster;
+        break;
+      }
+    }
+    if (target) {
+      target.points.push(point);
+      target.x = target.points.reduce((sum, item) => sum + item.x_percent, 0) / target.points.length;
+      target.y = target.points.reduce((sum, item) => sum + item.y_percent, 0) / target.points.length;
+    } else {
+      clusters.push({ x: point.x_percent, y: point.y_percent, floor: point.floor_key || "", points: [point] });
+    }
+  }
+  return [
+    { x: start.x_percent, y: start.y_percent, floor: start.floor_key || "", points: [start], isStart: true },
+    ...clusters,
+    { x: exit.x_percent, y: exit.y_percent, floor: exit.floor_key || "", points: [exit], isExit: true },
+  ];
+}
+
 raidById('raidBuild').onclick=()=>{
   raidClear();
   if(!mapView || mapView.map_id!==raidPlan.map || !raidPlan.start) {raidById('raidStatus').textContent='请先选择地图并点击出生位置。';return;}
@@ -5980,15 +6014,44 @@ raidById('raidBuild').onclick=()=>{
   if(!exit || !points.length) {raidById('raidStatus').textContent='请选可用撤离点；若仍无路线，本图没有可执行的带坐标任务，请检查钥匙状态。';return;}
   const ratio=Number(mapView.floor?.width)/Number(mapView.floor?.height)||1;
   const route=raidVisitOrder(raidPlan.start,points,exit,ratio);
+  const stops=mergeRaidStops(route);
   const ns='http://www.w3.org/2000/svg';
   const defs=document.createElementNS(ns,'defs');
   defs.innerHTML='<marker id="raidArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#76ff03" stroke="#000" stroke-width="1.3" paint-order="stroke"/></marker>'; raidOverlay.append(defs);
-  route.forEach((p,i)=>{
-    if(i){const line=document.createElementNS(ns,'line'); for(const [k,v] of Object.entries({x1:route[i-1].x_percent,y1:route[i-1].y_percent,x2:p.x_percent,y2:p.y_percent,stroke:'#76ff03','stroke-width':'.65','stroke-linecap':'round','marker-end':'url(#raidArrow)'})) line.setAttribute(k,v);const outline=line.cloneNode();outline.setAttribute("stroke","#000");outline.setAttribute("stroke-width","1.15");outline.removeAttribute("marker-end");raidOverlay.append(outline,line);}
-    const text=document.createElementNS(ns,'text');text.setAttribute('x',p.x_percent);text.setAttribute('y',p.y_percent);text.setAttribute('fill','#76ff03');text.setAttribute('stroke','#000');text.setAttribute('stroke-width','.5');text.setAttribute('paint-order','stroke');text.setAttribute('font-weight','900');text.setAttribute('font-size','2.5');text.textContent=String(i);raidOverlay.append(text);
-    const li=document.createElement('li');li.textContent=`${i}：${p.task_title ? p.task_title+' — ' : ''}${p.title}${p.floor_name?'（'+p.floor_name+'）':''}`;raidById('raidSteps').append(li);
+  stops.forEach((stop,i)=>{
+    if(i){const line=document.createElementNS(ns,'line'); for(const [k,v] of Object.entries({x1:stops[i-1].x,y1:stops[i-1].y,x2:stop.x,y2:stop.y,stroke:'#76ff03','stroke-width':'.65','stroke-linecap':'round','marker-end':'url(#raidArrow)'})) line.setAttribute(k,v);const outline=line.cloneNode();outline.setAttribute("stroke","#000");outline.setAttribute("stroke-width","1.15");outline.removeAttribute("marker-end");raidOverlay.append(outline,line);}
+    if(stop.isStart || stop.isExit){
+      const text=document.createElementNS(ns,'text');text.setAttribute('x',stop.x);text.setAttribute('y',stop.y);text.setAttribute('fill','#76ff03');text.setAttribute('stroke','#000');text.setAttribute('stroke-width','.5');text.setAttribute('paint-order','stroke');text.setAttribute('font-weight','900');text.setAttribute('font-size','2.5');text.textContent=String(i);raidOverlay.append(text);
+      return;
+    }
+    const group=document.createElementNS(ns,'g');
+    const hit=document.createElementNS(ns,'circle');
+    hit.setAttribute('cx',stop.x);hit.setAttribute('cy',stop.y);hit.setAttribute('r','3');
+    hit.setAttribute('fill','transparent');hit.setAttribute('pointer-events','all');
+    const text=document.createElementNS(ns,'text');text.setAttribute('x',stop.x);text.setAttribute('y',stop.y);text.setAttribute('fill','#76ff03');text.setAttribute('stroke','#000');text.setAttribute('stroke-width','.5');text.setAttribute('paint-order','stroke');text.setAttribute('font-weight','900');text.setAttribute('font-size','2.5');text.textContent=String(i);
+    const detail=stop.points.map(point=>`${point.task_title ? point.task_title+' — ' : ''}${point.title}${point.floor_name?'（'+point.floor_name+'）':''}`).join('\n');
+    hit.addEventListener('pointerenter', event=>showMapTooltipText(`第 ${i} 站 · ${stop.points.length} 个任务\n${detail}`, `raid-stop:${i}`, event));
+    hit.addEventListener('pointermove', positionMapTooltip);
+    hit.addEventListener('pointerleave', hideMapTooltip);
+    group.append(hit,text);
+    if(stop.points.length > 1){
+      const badge=text.cloneNode();
+      badge.textContent=`×${stop.points.length}`;
+      badge.setAttribute('x',Number(stop.x)+0.9);badge.setAttribute('y',Number(stop.y)-0.9);
+      badge.setAttribute('font-size','1.4');badge.setAttribute('fill','#fff');
+      group.append(badge);
+    }
+    raidOverlay.append(group);
+    const li=document.createElement('li');
+    const head=document.createElement('strong');head.textContent=`第 ${i} 站`;li.append(head);
+    stop.points.forEach(point=>{
+      const line=document.createElement('div');
+      line.textContent=`${point.task_title ? point.task_title+' — ' : ''}${point.title}${point.floor_name?'（'+point.floor_name+'）':''}`;
+      li.append(line);
+    });
+    raidById('raidSteps').append(li);
   });
-  raidById('raidStatus').textContent='荧光绿黑边线为建议访问顺序，不是可直接行走的路径；跨楼层请自行找楼梯，同一目标有多个候选位置时需结合游戏核对。';
+  raidById('raidStatus').textContent='荧光绿黑边线为建议访问顺序，不是可直接行走的路径；同一地点附近的多个任务已合并为一站，鼠标移到编号上可看这一站要做什么。跨楼层请自行找楼梯，同一目标有多个候选位置时需结合游戏核对。';
 };
 function raidAfterCapture(snapshot){
   const captures=snapshot.captures||[];

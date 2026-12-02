@@ -9,7 +9,7 @@ Free, no account, no screenshot uploads. All data stays on your machine.
 
 ## Download
 
-Get `TarkovTasks-1.4.1-portable.zip` from [Releases](https://github.com/p1b0ss/tarkov-task-planner/releases) and run `TarkovTasks.exe`.
+Get `TarkovTasks-1.4.2-portable.zip` from [Releases](https://github.com/p1b0ss/tarkov-task-planner/releases) and run `TarkovTasks.exe`.
 
 - Windows 10 / 11 x64;
 - Google Chrome recommended (the UI opens in a Chrome app window), otherwise your default browser is used;
