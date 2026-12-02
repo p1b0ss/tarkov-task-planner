@@ -1,4 +1,4 @@
-﻿# Tarkov Task Planner
+# Tarkov Task Planner
 
 A local Windows tool for *Escape from Tarkov*: drop in a screenshot of your task list, OCR the task names, plot the objectives on the map, then pick a spawn point and an extract to get a suggested visit order for the raid.
 
