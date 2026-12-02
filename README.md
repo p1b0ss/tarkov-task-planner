@@ -1,4 +1,4 @@
-# 规划塔科夫任务截图标点工具（Tarkov Task Planner）
+﻿# 规划塔科夫任务截图标点工具（Tarkov Task Planner）
 
 Windows 本地工具：把《逃离塔科夫》的任务列表截图拖进来 → OCR 识别任务 → 在地图上标出该去的点位 → 选出生位置和撤离点，生成一局的建议路线。
 
@@ -11,7 +11,7 @@ Windows 本地工具：把《逃离塔科夫》的任务列表截图拖进来 �
 
 ## 下载
 
-到 [Releases](../../releases) 下载 `TarkovTasks-1.4.0-portable.zip`，解压后双击 `TarkovTasks.exe`。
+到 [Releases](https://github.com/wobumaipigu/tarkov-task-planner/releases) 下载 `TarkovTasks-1.4.0-portable.zip`，解压后双击 `TarkovTasks.exe`。
 
 - Windows 10 / 11 64 位；
 - 建议安装 Google Chrome（界面以独立窗口打开），没有 Chrome 时用默认浏览器；

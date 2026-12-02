@@ -1,4 +1,4 @@
-# Tarkov Task Planner
+﻿# Tarkov Task Planner
 
 A local Windows tool for *Escape from Tarkov*: drop in a screenshot of your task list, OCR the task names, plot the objectives on the map, then pick a spawn point and an extract to get a suggested visit order for the raid.
 
@@ -9,7 +9,7 @@ Free, no account, no screenshot uploads. All data stays on your machine.
 
 ## Download
 
-Get `TarkovTasks-1.4.0-portable.zip` from [Releases](../../releases) and run `TarkovTasks.exe`.
+Get `TarkovTasks-1.4.0-portable.zip` from [Releases](https://github.com/wobumaipigu/tarkov-task-planner/releases) and run `TarkovTasks.exe`.
 
 - Windows 10 / 11 x64;
 - Google Chrome recommended (the UI opens in a Chrome app window), otherwise your default browser is used;
