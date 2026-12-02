@@ -21,7 +21,6 @@ Get `TarkovTasks-1.4.2-portable.zip` from [Releases](https://github.com/p1b0ss/t
 - **Map markers** — quest objectives, locations, PMC/Scav extracts, transits and possible boss spawns, with floor filtering.
 - **Suggested route** — choose a map, click your spawn point, pick an extract; every unfinished task with coordinates is included and ordered, key-locked tasks are skipped.
 - **Boss clustering** — nearby spawn points collapse into one icon with a count; click to spread them out and show boss names.
-- **Guide images on hover** — hover a quest marker to preview local guide images from `data\guides\<task name>\images\*.png`. Images are local only; none are bundled.
 - **Local first** — tasks, map cache and logs live in `data\` next to the exe; no accounts and no cloud OCR.
 
 ## Build from source

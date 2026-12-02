@@ -4785,15 +4785,9 @@ function renderMapTargets(markers, tasks = []) {
       pin.setAttribute("aria-label", mapMarkerVisitTitle(marker));
       pin.setAttribute("aria-keyshortcuts", "Shift+Enter");
       pin.setAttribute("aria-describedby", "mapTooltip");
-      pin.addEventListener("pointerenter", (event) => {
-        showMapTooltip(marker, event);
-        showGuidePreview(marker.task_title, event);
-      });
+      pin.addEventListener("pointerenter", (event) => showMapTooltip(marker, event));
       pin.addEventListener("pointermove", positionMapTooltip);
-      pin.addEventListener("pointerleave", () => {
-        hideMapTooltip();
-        scheduleHideGuidePanel();
-      });
+      pin.addEventListener("pointerleave", hideMapTooltip);
       pin.addEventListener("focus", () => {
         const bounds = pin.getBoundingClientRect();
         showMapTooltip(marker, { clientX: bounds.right, clientY: bounds.top });
@@ -6067,93 +6061,6 @@ function raidAfterCapture(snapshot){
       raidPlan.seen.add(capture.id);raidAskMap();break;
     }
   }
-}
-
-const guidePreviewCache = new Map();
-let guidePanelElement = null;
-let guideHideTimer = 0;
-
-function guidePanel() {
-  if (guidePanelElement) return guidePanelElement;
-  guidePanelElement = document.createElement("div");
-  guidePanelElement.id = "guidePanel";
-  guidePanelElement.className = "guide-panel";
-  guidePanelElement.hidden = true;
-  guidePanelElement.addEventListener("pointerenter", () => clearTimeout(guideHideTimer));
-  guidePanelElement.addEventListener("pointerleave", scheduleHideGuidePanel);
-  document.body.append(guidePanelElement);
-  return guidePanelElement;
-}
-
-function hideGuidePanel() {
-  if (guidePanelElement) guidePanelElement.hidden = true;
-}
-
-function scheduleHideGuidePanel() {
-  clearTimeout(guideHideTimer);
-  guideHideTimer = setTimeout(hideGuidePanel, 240);
-}
-
-function openGuideViewer(url) {
-  let viewer = document.getElementById("guideViewer");
-  if (!viewer) {
-    viewer = document.createElement("div");
-    viewer.id = "guideViewer";
-    viewer.className = "guide-viewer";
-    const image = document.createElement("img");
-    image.alt = "";
-    viewer.append(image);
-    viewer.addEventListener("click", () => { viewer.hidden = true; });
-    document.body.append(viewer);
-    document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") viewer.hidden = true;
-    });
-  }
-  viewer.querySelector("img").src = url;
-  viewer.hidden = false;
-  hideGuidePanel();
-}
-
-async function showGuidePreview(title, event) {
-  if (!title) return;
-  let images = guidePreviewCache.get(title);
-  if (images === undefined) {
-    try {
-      const response = await fetch(`/api/guides?title=${encodeURIComponent(title)}`);
-      const data = await response.json();
-      images = Array.isArray(data.images) ? data.images : [];
-    } catch {
-      images = [];
-    }
-    guidePreviewCache.set(title, images);
-  }
-  if (!images.length) {
-    hideGuidePanel();
-    return;
-  }
-  const panel = guidePanel();
-  panel.replaceChildren();
-  const head = document.createElement("div");
-  head.className = "guide-panel-head";
-  head.textContent = `塔科夫百科 · 指南（${images.length}）`;
-  panel.append(head);
-  const grid = document.createElement("div");
-  grid.className = "guide-panel-grid";
-  for (const url of images.slice(0, 6)) {
-    const image = document.createElement("img");
-    image.src = url;
-    image.loading = "lazy";
-    image.alt = "";
-    image.addEventListener("click", (clickEvent) => {
-      clickEvent.stopPropagation();
-      openGuideViewer(url);
-    });
-    grid.append(image);
-  }
-  panel.append(grid);
-  panel.hidden = false;
-  panel.style.left = `${Math.max(8, Math.min(event.clientX + 18, window.innerWidth - 360))}px`;
-  panel.style.top = `${Math.max(8, Math.min(event.clientY + 18, window.innerHeight - 280))}px`;
 }
 
 function chineseMapLabel(title) {
