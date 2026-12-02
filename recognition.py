@@ -13,6 +13,7 @@ from diagnostics import log_event
 
 class ScreenKind(str, Enum):
     UNKNOWN = "未识别"
+    TASK_OVERVIEW = "全部任务列表"
     EQUIPMENT = "角色装备"
     TRADER_TASKS = "商人任务"
 
@@ -318,6 +319,25 @@ class PageAnalyzer:
     ) -> ScreenAnalysis:
         image_bgr = image_bgra[:, :, :3]
         height, width = image_bgr.shape[:2]
+        # The character Tasks table includes multiple traders. Locate its
+        # columns from OCR so cropped screenshots do not need fixed offsets.
+        headers = self._ocr_region(image_bgr, (0, 0, 1, 0.16), "overview_headers")
+        task_header = next((line for line in headers if _normalize(line.text) in ("任务", "task", "tasks")), None)
+        location_header = next((line for line in headers if _normalize(line.text) in ("地点", "location")), None)
+        category_header = next((line for line in headers if _normalize(line.text) in ("类别", "category")), None)
+        trader_header = next((line for line in headers if _normalize(line.text) in ("商人", "trader")), None)
+        if all((task_header, location_header, category_header, trader_header)) and category_header.bounds[2] < task_header.bounds[0] < location_header.bounds[0]:
+            left = category_header.bounds[2] + width * 0.01
+            right = (task_header.bounds[2] + location_header.bounds[0]) / 2
+            top = max(line.bounds[3] for line in (task_header, location_header, category_header, trader_header))
+            lines = self._ocr_region(image_bgr, (left / width, top / height, right / width, 1), "task_list")
+            return ScreenAnalysis(
+                kind=ScreenKind.TASK_OVERVIEW, trader=None,
+                text_lines=self._unique_texts(lines), task_page_confident=bool(lines),
+                warning="列表百分比无法确定已完成的子目标；地图显示任务的全部已知地点，请按详情核对。",
+                diagnostics={"task_list_ocr": [line.as_dict() for line in lines],
+                             "image_size": {"width": width, "height": height}},
+            )
         active_trader, card_scores, card_reason = self._detect_active_trader(image_bgr)
         visual_trader = active_trader
         trader_label_lines: list[OCRLine] = []

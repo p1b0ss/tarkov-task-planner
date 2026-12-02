@@ -22,3 +22,12 @@ Thumbs.db
 .codex-tmp/
 docs/promo/production/
 docs/eft-task-assistant-promo-package.zip
+
+# Local runtime data, browser profiles and packaging outputs
+data/
+work/
+chrome-profile/
+browser-profile/
+*.zip
+sample-sorted.png
+sample-analysis.json

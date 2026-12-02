@@ -244,7 +244,7 @@ class SourceAdapters:
                       "reference_material": True, "source_provider": source}
         else:
             loader = tarkov_dev_maps.fetch_tarkov_dev_map_data if source == DEFAULT_SOURCE else catalog.fetch_eftarkov_map_data
-            config = self.cached(source, f"map:{mode}:{map_id}", lambda: loader(map_id, mode))
+            config = self.cached(source, f"map-boss-v1:{mode}:{map_id}", lambda: loader(map_id, mode))
         return {**config, "floors": [
             {**floor, **({"image_url": floor.get("src") or config.get("svg_url")}
                         if not floor.get("image_url") and (floor.get("src") or config.get("svg_url")) else {})}
@@ -486,3 +486,4 @@ class SourceAdapters:
         if not capabilities(source, mode)["tasks"]:
             raise CatalogError("该来源没有已核验的当前模式任务目录。")
         return (tarkov_dev_catalog.fetch_tarkov_dev_catalog if source == DEFAULT_SOURCE else catalog.fetch_eftarkov_catalog)(mode)
+

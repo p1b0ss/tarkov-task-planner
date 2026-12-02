@@ -1430,3 +1430,79 @@ textarea:focus-visible,
  .save-dataset-list { display: grid; gap: 8px; }
  .save-dataset-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
  .save-dataset-row span { flex: 1; min-width: 180px; overflow-wrap: anywhere; }
+
+/* Boss spawn clustering */
+.boss-marker {
+  position: absolute;
+  z-index: 4;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  transform: scale(var(--map-overlay-inverse-zoom, 1)) translate(-50%, -50%);
+  transform-origin: top left;
+  border: 1.5px solid #0b0b0b;
+  border-radius: 50%;
+  padding: 0;
+  background: #8e1b1b;
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 28%), 0 1px 4px rgb(0 0 0 / 55%);
+}
+.boss-marker svg { display: block; width: 12px; height: 12px; }
+.boss-marker:hover { z-index: 7; background: #b71c1c; }
+.boss-marker.is-expanded { width: 22px; height: 22px; background: #b71c1c; }
+.boss-name {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  margin-top: 3px;
+  transform: translateX(-50%);
+  border: 1px solid rgb(255 255 255 / 38%);
+  border-radius: 4px;
+  padding: 1px 4px;
+  background: rgb(12 14 18 / 88%);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-shadow: 0 1px 2px #000;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.boss-cluster {
+  position: absolute;
+  z-index: 5;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  transform: scale(var(--map-overlay-inverse-zoom, 1)) translate(-50%, -50%);
+  transform-origin: top left;
+  border: 2px solid #0b0b0b;
+  border-radius: 50%;
+  padding: 0;
+  background: linear-gradient(#c62828, #7f1d1d);
+  color: #fff;
+  cursor: pointer;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 35%), 0 2px 6px rgb(0 0 0 / 55%);
+}
+.boss-cluster:hover { z-index: 7; background: linear-gradient(#ef5350, #b71c1c); }
+.boss-cluster.is-open { background: linear-gradient(#ef5350, #b71c1c); box-shadow: 0 0 0 2px #ffd54f, 0 2px 8px rgb(0 0 0 / 60%); }
+.boss-cluster-icon svg { display: block; width: 13px; height: 13px; }
+.boss-cluster-count {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  min-width: 14px;
+  height: 14px;
+  border: 1px solid #ffd54f;
+  border-radius: 7px;
+  padding: 0 2px;
+  background: #111;
+  color: #ffd54f;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}

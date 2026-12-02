@@ -1,3 +1,4 @@
+document.getElementById("refreshPageButton").addEventListener("click", () => window.location.reload());
 const elements = {
   appShell: document.querySelector("#appShell"),
   connection: document.querySelector("#connectionState"),
@@ -126,7 +127,7 @@ const elements = {
 };
 
 const UI_TRANSLATIONS = Object.freeze({
-  "EFT 任务助手": "EFT Task Assistant",
+  "规划塔科夫任务截图标点工具": "Tarkov Task Planner",
   "本地塔科夫助手": "Local Tarkov companion",
   "切换到白天模式": "Switch to light mode",
   "切换到黑夜模式": "Switch to dark mode",
@@ -542,7 +543,7 @@ function localizeElement(element) {
 function applyLanguage(language, persist = false) {
   currentLanguage = language === "en" ? "en" : "zh";
   document.documentElement.lang = currentLanguage === "en" ? "en" : "zh-CN";
-  document.title = currentLanguage === "en" ? "EFT Task Assistant" : "EFT 任务助手";
+  document.title = currentLanguage === "en" ? "Tarkov Task Planner" : "规划塔科夫任务截图标点工具";
   elements.languageToggleLabel.textContent = currentLanguage === "en" ? "中文" : "EN";
   const targetLanguageLabel = currentLanguage === "en" ? "切换到中文" : "切换到英文";
   elements.languageToggle.setAttribute("aria-label", targetLanguageLabel);
@@ -3707,6 +3708,127 @@ function groupMapMarkers(markers, tasks) {
   return groupedMarkers;
 }
 
+const BOSS_SKULL_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2C7 2 3 6 3 11c0 2.9 1.4 5.5 3.6 7.1.3.2.4.6.4.9V21c0 .6.4 1 1 1h8c.6 0 1-.4 1-1v-2c0-.3.1-.7.4-.9A8 8 0 0 0 21 11c0-5-4-9-9-9Z" fill="#fff"/><circle cx="9.2" cy="10.6" r="1.55" fill="#111"/><circle cx="14.8" cy="10.6" r="1.55" fill="#111"/><path d="M10.2 15.2h3.6v1.4h-3.6z" fill="#111"/></svg>';
+const bossExpandedClusters = new Set();
+let bossLayerMapId = null;
+
+function bossMarkerName(annotation) {
+  const text = (currentLanguage === "en" ? annotation.title_en : annotation.title) || annotation.title || "";
+  return text.split("·")[0].trim() || text;
+}
+
+function bossAnnotationKey(annotation) {
+  return annotation.id || `${annotation.floor_key || ""}:${Number(annotation.x_percent).toFixed(2)}:${Number(annotation.y_percent).toFixed(2)}`;
+}
+
+function clusterBossAnnotations(items, threshold = 4.2) {
+  const clusters = [];
+  const used = new Set();
+  items.forEach((item, index) => {
+    if (used.has(index)) return;
+    used.add(index);
+    const group = [item];
+    for (let other = index + 1; other < items.length; other += 1) {
+      if (used.has(other)) continue;
+      const dx = Number(items[other].x_percent) - Number(item.x_percent);
+      const dy = Number(items[other].y_percent) - Number(item.y_percent);
+      if (Math.hypot(dx, dy) <= threshold) {
+        used.add(other);
+        group.push(items[other]);
+      }
+    }
+    clusters.push(group);
+  });
+  return clusters;
+}
+
+function createBossMarker(annotation, expanded = false) {
+  const marker = document.createElement("button");
+  marker.type = "button";
+  marker.className = expanded ? "boss-marker is-expanded" : "boss-marker";
+  marker.style.left = annotation.x_percent + "%";
+  marker.style.top = annotation.y_percent + "%";
+  marker.innerHTML = BOSS_SKULL_SVG;
+  const name = bossMarkerName(annotation);
+  marker.title = [annotation.title || name, annotation.description || ""].filter(Boolean).join("\n");
+  marker.setAttribute("aria-label", name);
+  marker.addEventListener("pointerenter", (event) => showMapTooltipText(marker.title, `boss:${name}`, event));
+  marker.addEventListener("pointermove", positionMapTooltip);
+  marker.addEventListener("pointerleave", hideMapTooltip);
+  if (expanded) {
+    const label = document.createElement("span");
+    label.className = "boss-name";
+    label.textContent = name;
+    marker.append(label);
+  }
+  return marker;
+}
+
+function renderBossLayer() {
+  if (!mapView || mapView.reference_material || mapView.reference_only) return;
+  elements.mapMarkers.querySelectorAll(".boss-marker, .boss-cluster").forEach((node) => node.remove());
+  if (mapView.map_id !== bossLayerMapId) {
+    bossExpandedClusters.clear();
+    bossLayerMapId = mapView.map_id;
+  }
+  const visibleCategories = new Set(
+    [...elements.mapAnnotationFilters.querySelectorAll("input[data-map-annotation-filter]")]
+      .filter((input) => input.checked)
+      .map((input) => input.dataset.mapAnnotationFilter),
+  );
+  if (!visibleCategories.has("boss")) return;
+  const floorKey = mapView.floor?.key;
+  const items = (mapView.annotations || []).filter((annotation) => (
+    (annotation.categories || []).includes("boss")
+    && (!annotation.floor_key || annotation.floor_key === floorKey)
+  ));
+  for (const group of clusterBossAnnotations(items)) {
+    if (group.length === 1) {
+      elements.mapMarkers.append(createBossMarker(group[0]));
+      continue;
+    }
+    const centerX = group.reduce((sum, item) => sum + Number(item.x_percent), 0) / group.length;
+    const centerY = group.reduce((sum, item) => sum + Number(item.y_percent), 0) / group.length;
+    const key = group.map(bossAnnotationKey).sort().join("|");
+    const expanded = bossExpandedClusters.has(key);
+    const cluster = document.createElement("button");
+    cluster.type = "button";
+    cluster.className = expanded ? "boss-cluster is-open" : "boss-cluster";
+    cluster.style.left = centerX + "%";
+    cluster.style.top = centerY + "%";
+    cluster.innerHTML = `<span class="boss-cluster-icon">${BOSS_SKULL_SVG}</span><span class="boss-cluster-count">${group.length}</span>`;
+    cluster.title = `${group.length} 个首领可能刷新点，点击${expanded ? "收起" : "展开"}`;
+    cluster.setAttribute("aria-label", cluster.title);
+    cluster.setAttribute("aria-expanded", expanded ? "true" : "false");
+    cluster.addEventListener("pointerenter", (event) => showMapTooltipText(cluster.title, `boss-cluster:${key}`, event));
+    cluster.addEventListener("pointermove", positionMapTooltip);
+    cluster.addEventListener("pointerleave", hideMapTooltip);
+    cluster.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (bossExpandedClusters.has(key)) bossExpandedClusters.delete(key);
+      else bossExpandedClusters.add(key);
+      renderBossLayer();
+    });
+    elements.mapMarkers.append(cluster);
+    if (!expanded) continue;
+    const radius = Math.min(9, 4 + group.length * 0.45);
+    group.forEach((annotation, index) => {
+      const angle = -Math.PI / 2 + (index * 2 * Math.PI) / group.length;
+      const x = Math.min(97, Math.max(3, centerX + radius * Math.cos(angle)));
+      const y = Math.min(97, Math.max(3, centerY + radius * Math.sin(angle)));
+      elements.mapMarkers.append(createBossMarker({ ...annotation, x_percent: x, y_percent: y }, true));
+    });
+  }
+}
+
+document.addEventListener("pointerdown", (event) => {
+  if (!bossExpandedClusters.size) return;
+  if (event.target instanceof Element && event.target.closest(".boss-cluster, .boss-marker")) return;
+  bossExpandedClusters.clear();
+  renderBossLayer();
+}, true);
+
 function renderMapAnnotations() {
   if (!mapView || mapView.reference_material || mapView.reference_only) return;
   const visibleCategories = new Set(
@@ -3720,10 +3842,14 @@ function renderMapAnnotations() {
     if (activeCategories.includes("location")) {
       const label = document.createElement("span");
       label.className = "map-location-label";
-      label.textContent = currentLanguage === "en" ? annotation.title_en || annotation.title : annotation.title;
+      label.textContent = chineseMapLabel(annotation.title);
+      if (!label.textContent) continue;
       label.style.left = annotation.x_percent + "%";
       label.style.top = annotation.y_percent + "%";
       elements.mapMarkers.append(label);
+      continue;
+    }
+    if (activeCategories.includes("boss")) {
       continue;
     }
     const category = activeCategories.includes("pmc-exit") && activeCategories.includes("scav-exit")
@@ -3770,6 +3896,7 @@ function renderMapAnnotations() {
     }));
     elements.mapMarkers.append(button);
   }
+  renderBossLayer();
 }
 
 function mapMarkerOffsets(markers) {
@@ -3829,7 +3956,7 @@ function mapAnnotationTooltipText(annotation) {
       : annotation.category_labels?.[category] || "地图标注";
     return translateUiText(categoryLabel);
   });
-  const titleText = currentLanguage === "en" ? annotation.title_en || annotation.title : annotation.title;
+  const titleText = chineseMapLabel(annotation.title) || "地图地点";
   const floorName = currentLanguage === "en" ? annotation.floor_name_en || annotation.floor_name : annotation.floor_name;
   const description = currentLanguage === "en" ? annotation.description_en || annotation.description : annotation.description;
   const title = [
@@ -4883,7 +5010,8 @@ async function loadMapView(requestedFloorKey = "") {
     const width = Number(result.floor?.width);
     const height = Number(result.floor?.height);
     elements.mapCanvas.style.aspectRatio = width > 0 && height > 0 ? `${width} / ${height}` : "auto";
-    elements.mapImage.src = result.image_url;
+    updateBasePaths(result.image_url);
+    raidPopulate(result);
     const detailWarnings = result.detail_warnings || mapDetailWarnings;
     const hasMarkers = (result.markers || []).some((marker) => marker.point_kind !== "local");
     const hasAnnotations = (result.annotations || []).length > 0;
@@ -5057,6 +5185,7 @@ async function refreshStateOnce() {
     const previousMapRevision = state?.map_data_revision;
     const previousTaskIds = state ? activeTaskIdSignature(state.tasks) : null;
     state = await request("/api/state");
+    raidAfterCapture(state);
     if (String(previousPlayerId || "") !== String(state.player?.id || "")) {
       await activateScreenshotFolder(state.player?.id);
     }
@@ -5095,7 +5224,6 @@ async function refreshStateOnce() {
       renderTasks(state.tasks);
       if (mapTaskMembershipChanged || previousMapRevision !== state.map_data_revision) loadMapIndex({ preserveSelection: true });
     }
-    if (!hideoutCatalog && !hideoutLoading) loadHideoutCatalog();
     if (state.capture.available && state.capture.id && state.capture.id !== loadedCaptureId) {
       loadScreenshot(state.capture.id);
     } else if (!state.capture.available) {
@@ -5729,9 +5857,6 @@ initializeTheme();
 setMapZoom(1);
 syncMapFullscreenButton();
 const hideoutPlannerResizeObserver = new ResizeObserver(syncHideoutMaterialsLayout);
-hideoutPlannerResizeObserver.observe(elements.hideoutPlannerPanel);
-window.addEventListener("resize", syncHideoutMaterialsLayout, { passive: true });
-syncHideoutMaterialsLayout();
 initializeLocalApp();
 setInterval(() => {
   refreshState();
@@ -5743,3 +5868,164 @@ setInterval(scanScreenshotFolder, 2500);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) scanScreenshotFolder();
 });
+
+// Single-image input also supports the character's all-trader task table.
+async function importTaskScreenshot(file) {
+  if (!file || !file.type.startsWith("image/")) return;
+  const status = document.getElementById("analysisSummary");
+  status.textContent = "正在导入截图…";
+  try {
+    await uploadScreenshotFile(file);
+    await refreshState();
+  } catch (error) { status.textContent = error.message; }
+}
+document.getElementById("singleScreenshotButton").addEventListener("click", () => document.getElementById("singleScreenshotInput").click());
+document.getElementById("singleScreenshotInput").addEventListener("change", async (event) => {
+  await importTaskScreenshot(event.target.files[0]);
+  event.target.value = "";
+});
+document.addEventListener("paste", (event) => {
+  if (event.target.closest("input, textarea, [contenteditable]")) return;
+  const file = [...(event.clipboardData?.files || [])].find(file => file.type.startsWith("image/"));
+  if (file) { event.preventDefault(); importTaskScreenshot(file); }
+});
+const screenshotDropTarget = document.getElementById("canvasFrame");
+screenshotDropTarget.addEventListener("dragover", event => event.preventDefault());
+screenshotDropTarget.addEventListener("drop", event => {
+  event.preventDefault();
+  importTaskScreenshot(event.dataTransfer.files[0]);
+});
+
+// One-raid planner. Coordinates are orientation aids, not a navigable road graph.
+function raidVisitOrder(start, targets, exit, ratio) {
+  const remaining=targets.slice(), route=[start];
+  const distance=(a,b)=>Math.hypot((a.x_percent-b.x_percent)*ratio,a.y_percent-b.y_percent);
+  while(remaining.length) {
+    remaining.sort((a,b)=>distance(route.at(-1),a)-distance(route.at(-1),b));
+    route.push(remaining.shift());
+  }
+  route.push({...exit,title:'撤离：'+exit.title});
+  return route;
+}
+const raidPlan = { seen: new Set(), map: null, start: null, picking: false, ids: new Set() };
+const raidPanel = document.createElement('section');
+raidPanel.className = 'panel';
+raidPanel.innerHTML = `<h2>本局路线</h2><p>①选择地图 → ②点出生位置 → ③选择可用撤离点，自动规划全部任务</p><button id="raidChooseMap" class="button">选择本局地图</button><div id="raidTasks"></div><button id="raidStart" class="button">在地图上点出生位置</button><label>撤离点（请核对游戏内可用条件）<select id="raidExit"></select></label><button id="raidBuild" class="button">生成建议路线</button><p id="raidStatus" role="status"></p><ol id="raidSteps"></ol>`;
+document.getElementById('mapPlannerPanel').prepend(raidPanel);
+const raidDialog = document.createElement('dialog');
+raidDialog.innerHTML = '<h2>这局想打哪张地图？</h2><select id="raidMapChoice"></select><button id="raidMapConfirm" class="button">选这张地图</button><button id="raidMapLater" class="button">稍后选择</button>';
+document.body.append(raidDialog);
+const raidById = id => document.getElementById(id);
+const raidOverlay = document.createElementNS('http://www.w3.org/2000/svg','svg');
+raidOverlay.setAttribute('viewBox','0 0 100 100');
+raidOverlay.setAttribute('preserveAspectRatio','none');
+raidOverlay.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5';
+elements.mapCanvas.append(raidOverlay);
+function raidClear() { raidOverlay.replaceChildren(); raidById('raidSteps').replaceChildren(); }
+async function raidAskMap() {
+  const select=raidById('raidMapChoice');
+  select.replaceChildren();
+  try {
+    const result=await request('/api/maps');
+    for(const map of result.maps || []) select.add(new Option(`${map.name}（${map.active_task_count || 0} 个任务）`,map.map_id));
+    select.value=elements.mapSelect.value;
+    if(!raidDialog.open) raidDialog.showModal();
+  } catch(error) { raidById('raidStatus').textContent=error.message; }
+}
+raidById('raidChooseMap').onclick=raidAskMap;
+raidById('raidMapLater').onclick=()=>raidDialog.close();
+raidById('raidMapConfirm').onclick=async()=>{
+  raidDialog.close();
+  elements.mapSelect.value=raidById('raidMapChoice').value;
+  elements.mapSelect.dispatchEvent(new Event('change'));
+  document.getElementById('mapPlannerPanel').scrollIntoView({behavior:'smooth'});
+};
+function raidPopulate(view) {
+  if(!view || view.reference_only || view.reference_material) return;
+  const changed=raidPlan.map!==view.map_id;
+  raidClear();
+  if(changed) { raidPlan.map=view.map_id; raidPlan.start=null; raidPlan.ids.clear(); raidClear(); }
+  const box=raidById('raidTasks'); box.replaceChildren();
+  const skipped=(state?.tasks||[]).filter(task=>taskHiddenByKey(task) && (view.markers||[]).some(m=>String(m.task_id)===String(task.id)));
+  box.textContent=skipped.length ? '缺少钥匙，跳过：'+skipped.map(t=>t.title).join('、') : '自动纳入本图所有有坐标的未完成任务。';
+  const exits=raidById('raidExit'); const previous=exits.value; exits.replaceChildren(new Option('请选择游戏内可用撤离点',''));
+  for(const item of view.annotations||[]) if(item.categories?.includes('pmc-exit')) exits.add(new Option(item.title,item.id));
+  if(!changed) exits.value=previous;
+  raidById('raidStatus').textContent='无需勾选任务；缺少钥匙的任务自动跳过。路线为访问顺序示意，不包含障碍物绕行判断。';
+}
+raidById('raidExit').onchange=()=>{raidClear();if(raidPlan.start) raidById('raidBuild').click();};
+raidById('raidStart').onclick=()=>{setMapDrawingMode(false);raidPlan.picking=true;raidById('raidStatus').textContent='请在底图上点击出生位置。';elements.mapImageFrame.scrollIntoView({behavior:'smooth'});};
+elements.mapImageFrame.addEventListener('pointerdown',event=>{
+  if(!raidPlan.picking) return;
+  event.preventDefault();event.stopImmediatePropagation();
+  if(!mapView || mapView.map_id!==raidPlan.map || elements.mapImage.hidden) return;
+  const r=elements.mapCanvas.getBoundingClientRect();
+  const x=(event.clientX-r.left)/r.width*100,y=(event.clientY-r.top)/r.height*100;
+  if(x<0||x>100||y<0||y>100) return;
+  raidPlan.start={x_percent:x,y_percent:y,title:'出生位置'};raidPlan.picking=false;raidClear();
+  raidById('raidStatus').textContent='出生位置已选，请选择撤离点。';
+  if(raidById('raidExit').value) raidById('raidBuild').click();
+},true);
+raidById('raidBuild').onclick=()=>{
+  raidClear();
+  if(!mapView || mapView.map_id!==raidPlan.map || !raidPlan.start) {raidById('raidStatus').textContent='请先选择地图并点击出生位置。';return;}
+  const exit=(mapView.annotations||[]).find(x=>x.id===raidById('raidExit').value);
+  const points=(mapView.markers||[]).filter(marker=>{
+    const task=(state?.tasks||[]).find(t=>String(t.id)===String(marker.task_id));
+    if(!task || task.state==='completed' || task.state==='done' || taskHiddenByKey(task)) return false;
+    if(!Number.isFinite(marker.x_percent)||!Number.isFinite(marker.y_percent)) return false;
+    const requirement=(task.requirements||[]).find(r=>r.text===marker.title);
+    return !requirement?.completed;
+  });
+  if(!exit || !points.length) {raidById('raidStatus').textContent='请选可用撤离点；若仍无路线，本图没有可执行的带坐标任务，请检查钥匙状态。';return;}
+  const ratio=Number(mapView.floor?.width)/Number(mapView.floor?.height)||1;
+  const route=raidVisitOrder(raidPlan.start,points,exit,ratio);
+  const ns='http://www.w3.org/2000/svg';
+  const defs=document.createElementNS(ns,'defs');
+  defs.innerHTML='<marker id="raidArrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#76ff03" stroke="#000" stroke-width="1.3" paint-order="stroke"/></marker>'; raidOverlay.append(defs);
+  route.forEach((p,i)=>{
+    if(i){const line=document.createElementNS(ns,'line'); for(const [k,v] of Object.entries({x1:route[i-1].x_percent,y1:route[i-1].y_percent,x2:p.x_percent,y2:p.y_percent,stroke:'#76ff03','stroke-width':'.65','stroke-linecap':'round','marker-end':'url(#raidArrow)'})) line.setAttribute(k,v);const outline=line.cloneNode();outline.setAttribute("stroke","#000");outline.setAttribute("stroke-width","1.15");outline.removeAttribute("marker-end");raidOverlay.append(outline,line);}
+    const text=document.createElementNS(ns,'text');text.setAttribute('x',p.x_percent);text.setAttribute('y',p.y_percent);text.setAttribute('fill','#76ff03');text.setAttribute('stroke','#000');text.setAttribute('stroke-width','.5');text.setAttribute('paint-order','stroke');text.setAttribute('font-weight','900');text.setAttribute('font-size','2.5');text.textContent=String(i);raidOverlay.append(text);
+    const li=document.createElement('li');li.textContent=`${i}：${p.task_title ? p.task_title+' — ' : ''}${p.title}${p.floor_name?'（'+p.floor_name+'）':''}`;raidById('raidSteps').append(li);
+  });
+  raidById('raidStatus').textContent='荧光绿黑边线为建议访问顺序，不是可直接行走的路径；跨楼层请自行找楼梯，同一目标有多个候选位置时需结合游戏核对。';
+};
+function raidAfterCapture(snapshot){
+  const captures=snapshot.captures||[];
+  if(!raidPlan.initialized) { raidPlan.initialized=true; captures.forEach(c=>raidPlan.seen.add(c.id)); return; }
+  for(const capture of captures) {
+    if(capture.state==='done' && capture.analysis_kind && capture.analysis_kind!=='未识别' && !raidPlan.seen.has(capture.id)) {
+      raidPlan.seen.add(capture.id);raidAskMap();break;
+    }
+  }
+}
+
+function chineseMapLabel(title) {
+  const names = {'Bunker':'地堡','Scav Farm':'游荡者农场','Admin':'行政楼','West Wing':'疗养院西楼','East Wing':'疗养院东楼','Bus Stop':'公交站','Swamp':'沼泽','Village':'村庄','Cabins':'木屋','Cottages':'别墅区','Construction':'建筑工地','Radio Tower':'无线电塔','Power Station':'发电站','Tank Bridge':'坦克桥','Weather Station':'气象站','Scav Island':'游荡者小岛','Gas Station':'加油站','Crane':'起重机','Pier':'码头'};
+  return names[title] || (/[A-Za-z]/.test(title || '') ? '' : title || '');
+}
+
+let basePathImageUrl='',basePathGeneration=0,basePathBlob=null;
+async function updateBasePaths(url=basePathImageUrl) {
+  basePathImageUrl=url; const generation=++basePathGeneration;
+  if(!url) return;
+  const old=basePathBlob; basePathBlob=null;
+  if(document.getElementById('showBasePaths').checked) {elements.mapImage.src=url;if(old) URL.revokeObjectURL(old);return;}
+  try {
+    const response=await fetch(url);if(!response.ok) throw Error('底图读取失败');
+    const svg=new DOMParser().parseFromString(await response.text(),'image/svg+xml');
+    if(generation!==basePathGeneration) return;
+    if(svg.querySelector('parsererror') || svg.documentElement.localName!=='svg') throw Error('当前底图不支持单独隐藏小路');
+    const paths=svg.querySelectorAll('[id="Path"]');
+    if(!paths.length) throw Error('当前底图没有可单独切换的黄色小路图层');
+    paths.forEach(x=>x.remove());
+    basePathBlob=URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)],{type:'image/svg+xml'}));
+    elements.mapImage.src=basePathBlob;
+  } catch(error) { if(generation===basePathGeneration) {elements.mapImage.src=url;toast(error.message);} }
+  finally {if(old) URL.revokeObjectURL(old);}
+}
+document.getElementById('showBasePaths').onchange=()=>updateBasePaths();
+document.getElementById('showMyRoutes').onchange=event=>{
+  raidOverlay.style.display=event.target.checked?'':'none';
+  elements.mapDrawings.style.display=event.target.checked?'':'none';
+};

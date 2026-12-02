@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#000000">
-  <title>EFT 任务助手</title>
+  <title>规划塔科夫任务截图标点工具</title>
   <link rel="stylesheet" href="/assets/styles.css">
 </head>
 <body>
@@ -15,10 +15,11 @@
         <div class="brand-mark" aria-hidden="true">E</div>
         <div>
         <div class="eyebrow">本地塔科夫助手</div>
-        <h1>EFT 任务助手</h1>
+        <h1>规划塔科夫任务截图标点工具</h1>
         </div>
       </div>
       <div class="topbar-actions">
+        <button id="refreshPageButton" class="button button-primary" type="button" title="重新加载页面（Ctrl+R）" style="background:#76ff03;color:#111;border:2px solid #111;font-weight:800;font-size:16px;padding:12px 20px">↻ 刷新页面</button>
         <button id="languageToggle" class="language-toggle" type="button" aria-label="Switch to English" title="Switch to English">
           <span id="languageToggleLabel">EN</span>
         </button>
@@ -39,9 +40,7 @@
         <a href="#screenshotPanel">截图识别</a>
         <a href="#tasksPanel">任务清单</a>
         <a href="#keyPlannerPanel">任务钥匙</a>
-        <a href="#hideoutPlannerPanel">藏身处规划</a>
         <a href="#mapPlannerPanel">地图点位</a>
-        <a href="#hideoutMaterialsPanel">升级物品统计</a>
         <a href="#diagnosticsPanel">识别诊断与日志</a>
       </nav>
     </details>
@@ -55,6 +54,8 @@
       <div class="toolbar-spacer"></div>
       <span class="hotkey-hint">浏览器授权读取本机截图目录</span>
       <button id="captureButton" class="button button-primary" type="button">选择截图文件夹</button>
+      <button id="singleScreenshotButton" class="button button-primary" type="button">导入任务截图</button>
+      <input id="singleScreenshotInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
       <input id="screenshotFolderInput" type="file" webkitdirectory directory multiple accept="image/png,image/jpeg,image/webp" hidden>
     </section>
 
@@ -72,7 +73,7 @@
           <div id="canvasPlaceholder" class="canvas-placeholder">
             <div class="placeholder-icon">⌖</div>
             <strong>等待游戏画面</strong>
-            <span>选择本机游戏截图文件夹后，截图会自动导入并识别</span>
+            <span>拖入任务截图、按 Ctrl+V 粘贴，或点击“导入任务截图”</span>
           </div>
         </div>
         <div id="captureHistory" class="capture-history" aria-label="最近截图记录"></div>
@@ -186,6 +187,9 @@
           <label class="map-floor-control">楼层<select id="mapFloorSelect" aria-label="选择楼层" disabled></select></label>
           <div id="mapAnnotationFilters" class="map-annotation-filters" role="group" aria-label="地图标注">
             <span class="map-annotation-filter-title">地图标注</span>
+            <label><input type="checkbox" data-map-annotation-filter="boss" checked>首领可能刷新点</label>
+            <label><input id="showBasePaths" type="checkbox" checked>底图黄色小路</label>
+            <label><input id="showMyRoutes" type="checkbox" checked>我的路线</label>
             <label class="map-annotation-toggle"><input type="checkbox" data-map-annotation-filter="location" checked><span class="annotation-swatch is-location" aria-hidden="true"></span>地图地点</label>
             <label class="map-annotation-toggle"><input type="checkbox" data-map-annotation-filter="pmc-exit"><span class="annotation-swatch is-pmc" aria-hidden="true"></span>PMC撤离点</label>
             <label class="map-annotation-toggle"><input type="checkbox" data-map-annotation-filter="scav-exit"><span class="annotation-swatch is-scav" aria-hidden="true"></span>SCAV撤离点</label>
@@ -234,7 +238,7 @@
       <p class="map-data-note">底图与坐标采用上方所选来源；具体覆盖、署名、许可和限制见来源说明。可筛选地图地点、撤离点和转移点。任务点位及标注保留楼层信息，楼层切换只更换底图；右键任务标点切换本来源到访记录。已有任务保持各自导入来源。</p>
     </section>
 
-    <section class="hideout-upgrade-grid" aria-label="藏身处升级计划与材料">
+    <section class="hideout-upgrade-grid" aria-label="藏身处升级计划与材料" hidden inert style="display:none !important">
       <article id="hideoutPlannerPanel" class="panel planning-panel hideout-planner-panel">
         <div class="panel-heading">
           <div class="hideout-planner-title">

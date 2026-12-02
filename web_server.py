@@ -365,19 +365,19 @@ def _match_screenshot_task_candidates(
     capture_id: str,
     profile_id: int,
 ) -> list[dict[str, Any]]:
-    if analysis.kind != ScreenKind.TRADER_TASKS or not analysis.task_page_confident or not analysis.trader:
+    if analysis.kind not in (ScreenKind.TRADER_TASKS, ScreenKind.TASK_OVERVIEW) or not analysis.task_page_confident:
         return []
 
-    trader_key = normalize_text(analysis.trader)
+    trader_key = normalize_text(analysis.trader or "")
     tracked_ids = {
         task.source_task_id
         for task in tracked_tasks
-        if normalize_text(task.trader) == trader_key and task.source_task_id
+        if (not trader_key or normalize_text(task.trader) == trader_key) and task.source_task_id
     }
     tracked_titles = {
         normalize_text(task.title)
         for task in tracked_tasks
-        if normalize_text(task.trader) == trader_key
+        if not trader_key or normalize_text(task.trader) == trader_key
     }
     matches_by_id: dict[str, dict[str, Any]] = {}
     match_ranks: dict[str, tuple[float, float]] = {}
@@ -454,6 +454,9 @@ def _match_screenshot_task_candidates(
             continue
         best_score, best_task = ranked[0]
         exact_matches = [task for score, task in ranked if score == 1.0]
+        full_title_matches = [task for task in exact_matches if normalize_text(str(task.get("title", ""))) == normalized_text]
+        if full_title_matches:
+            exact_matches = full_title_matches
         if exact_matches:
             exact_source_ids = {str(task.get("source_task_id", "")) for task in exact_matches}
             if len(exact_source_ids) > 1:
@@ -1016,7 +1019,7 @@ class AssistantState:
     def screenshot_task_candidates(
         self, analysis: ScreenAnalysis, profile_id: int, capture_id: str
     ) -> list[dict[str, Any]]:
-        if analysis.kind != ScreenKind.TRADER_TASKS or not analysis.task_page_confident or not analysis.trader:
+        if analysis.kind not in (ScreenKind.TRADER_TASKS, ScreenKind.TASK_OVERVIEW) or not analysis.task_page_confident:
             return []
         profile = next((item for item in self.profiles() if item.id == profile_id), None)
         if profile is None:
@@ -1033,9 +1036,9 @@ class AssistantState:
                     game_mode=profile.game_mode,
                     snapshots=imported_snapshots,
                 )
-        catalog_tasks = self.store.search_catalog_tasks(
-            profile.game_mode, trader=analysis.trader, limit=200, provider=self.source_for_profile(profile_id)
-        )
+        catalog_tasks = [task for trader in ([analysis.trader] if analysis.trader else MERCHANT_CARD_ORDER)
+                         for task in self.store.search_catalog_tasks(
+                             profile.game_mode, trader=trader, limit=200, provider=self.source_for_profile(profile_id))]
         if not catalog_tasks:
             if not self._source_snapshot(profile.game_mode):
                 with self.lock:
@@ -1526,7 +1529,7 @@ class AssistantState:
             analysis = self.analyzer.analyze(image, capture_id=capture_id)
             task_candidates: list[dict[str, Any]] = []
             new_task_candidates: list[dict[str, Any]] = []
-            if analysis.kind == ScreenKind.TRADER_TASKS and analysis.task_page_confident and analysis.trader:
+            if analysis.kind in (ScreenKind.TRADER_TASKS, ScreenKind.TASK_OVERVIEW) and analysis.task_page_confident:
                 task_candidates = self.screenshot_task_candidates(analysis, profile_id, capture_id)
                 if (capture_id, profile_id) in getattr(self, "catalog_pending_captures", set()):
                     diagnostics = {**analysis.diagnostics, "catalog_match_pending": True}
@@ -3115,7 +3118,7 @@ def _tcp_port(value: str) -> int:
 
 
 def _startup_options(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="EFT Task Assistant local web app")
+    parser = argparse.ArgumentParser(description="Tarkov Task Planner local web app")
     add_data_dir_argument(parser)
     parser.add_argument("--migrate-legacy", action="store_true", help="明确确认备份并复制旧存档，原数据库保留")
     parser.add_argument("--import-data-dir", type=resolve_data_dir, help="明确选择要复制的外部存档根目录")

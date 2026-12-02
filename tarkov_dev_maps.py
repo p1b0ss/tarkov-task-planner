@@ -11,7 +11,8 @@ from functools import lru_cache
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from urllib.request import Request
+from windows_http import urlopen
 
 from catalog import CatalogError
 
@@ -416,6 +417,7 @@ def _floor_records(viewer: dict[str, Any]) -> list[dict[str, Any]]:
 
 def _annotation_labels() -> dict[str, str]:
     return {
+        "boss": "首领可能刷新点",
         "location": "地图地点",
         "pmc-exit": "PMC撤离点",
         "scav-exit": "SCAV撤离点",
@@ -426,6 +428,7 @@ def _annotation_labels() -> dict[str, str]:
 
 def _annotation_labels_en() -> dict[str, str]:
     return {
+        "boss": "Possible boss spawn",
         "location": "Map location",
         "pmc-exit": "PMC extract",
         "scav-exit": "Scav extract",
@@ -545,6 +548,30 @@ def _map_annotations(
         )
         if annotation:
             annotations.append(annotation)
+
+    boss_names = {"bossSanitar":"萨尼塔", "bossKnight":"骑士小队", "bossBully":"雷沙拉", "bossGluhar":"格鲁哈尔", "bossKilla":"基拉", "bossTagilla":"塔吉拉", "bossKojaniy":"施图尔曼", "bossBoar":"卡班", "bossPartisan":"游击队员", "bossZryachiy":"兹里亚奇", "sectantPriest":"邪教祭司", "bossWedge":"科隆泰", "bossWedgeLab":"科隆泰"}
+    seen_boss_points = set()
+    for boss in raw_map.get("bosses", []):
+        mob = boss.get("mob", "")
+        if mob not in boss_names:
+            continue
+        for zone in boss.get("spawnLocations", []):
+            # Use zone-matched boss spawns; source position arrays may contain
+            # coordinates from other zones. Missing zones are not invented.
+            for spawn in raw_map.get("spawns", []):
+                if spawn.get("zoneName") != zone.get("spawnKey", zone.get("name")) or "boss" not in spawn.get("categories", []):
+                    continue
+                position = spawn.get("position", {})
+                key = (mob, position.get("x"), position.get("y"), position.get("z"))
+                if key in seen_boss_points:
+                    continue
+                seen_boss_points.add(key)
+                annotation = _make_annotation(map_record, viewer, floors,
+                    boss_names[mob] + " · 可能刷新", boss_names[mob], position,
+                    ["boss"], str(key),
+                    "社区数据中的可能刷新点，并非本局实时位置；活动、时间与模式可能影响刷新。缺少坐标的区域不显示。")
+                if annotation:
+                    annotations.append(annotation)
 
     merged_exits: dict[tuple[Any, ...], dict[str, Any]] = {}
     for index, extract in enumerate(raw_map.get("extracts", [])):

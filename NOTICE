@@ -1,0 +1,43 @@
+Tarkov Task Planner — third-party notices
+=========================================
+
+This project is a modified version of "eft-task-assistant" by xxtra1112,
+licensed under the MIT License (see LICENSE). The original copyright notice
+is retained in that file.
+
+Map artwork
+-----------
+Basemaps, floor data and map coordinates come from Tarkov.dev and the
+tarkov-dev-svg-maps project by Shebuka, licensed under
+Creative Commons Attribution-NonCommercial-ShareAlike 4.0 (CC BY-NC-SA 4.0):
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+The basemaps are not bundled in this repository or in the release archive;
+the application downloads them at runtime and caches them locally.
+Any copy of those maps must keep the attribution and share-alike terms, and
+must not be used commercially.
+
+Reference images
+----------------
+RE3MR reference artwork is only fetched for personal, local, non-commercial
+viewing when the user selects that source. It is not redistributed.
+
+Game trademarks
+---------------
+"Escape from Tarkov" and related marks and assets belong to Battlestate Games.
+This is an unofficial fan project, not affiliated with or endorsed by
+Battlestate Games. No game files are included.
+
+Bundled dependencies
+--------------------
+Python, PyInstaller, RapidOCR, ONNX Runtime, OpenCV, NumPy, Pillow, qrcode and
+other dependencies keep their own licenses. License texts are shipped in the
+release archive as _internal/THIRD_PARTY_LICENSES.txt where available; see
+THIRD_PARTY_NOTICES.md for the full list used by the upstream project.
+
+Modifications in this fork
+--------------------------
+Copyright (c) 2026 Tarkov Task Planner contributors.
+Changes: full task-table OCR, one-raid route planner, boss spawn clustering,
+portable Windows build, network transport fallback and Chinese UI updates.
+These modifications are released under the same MIT License.
