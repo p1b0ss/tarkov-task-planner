@@ -4612,6 +4612,62 @@ function mapTaskDisplayEntries(markers, tasks, contexts) {
   return entries;
 }
 
+let focusedTaskTab = null;
+let taskTabsMapId = null;
+
+function applyTaskFocus() {
+  for (const pin of elements.mapMarkers.querySelectorAll(".map-marker")) {
+    pin.classList.toggle("is-dimmed", Boolean(focusedTaskTab) && pin.dataset.taskKey !== focusedTaskTab);
+    pin.classList.toggle("is-focused", Boolean(focusedTaskTab) && pin.dataset.taskKey === focusedTaskTab);
+  }
+}
+
+function scrollToTaskMarker(key) {
+  const pin = [...elements.mapMarkers.querySelectorAll(".map-marker")]
+    .find((element) => element.dataset.taskKey === key);
+  if (!pin) return;
+  const frame = elements.mapImageFrame;
+  const left = pin.offsetLeft - frame.clientWidth / 2 + pin.offsetWidth / 2;
+  const top = pin.offsetTop - frame.clientHeight / 2 + pin.offsetHeight / 2;
+  frame.scrollTo({ left: Math.max(0, left), top: Math.max(0, top), behavior: "smooth" });
+}
+
+function renderTaskTabs(markers) {
+  const bar = document.getElementById("taskTabs");
+  if (!bar) return;
+  const mapId = String(mapView?.map_id || "");
+  if (mapId !== taskTabsMapId) {
+    taskTabsMapId = mapId;
+    focusedTaskTab = null;
+  }
+  const tasks = new Map();
+  for (const marker of markers) {
+    const key = String(marker.groupKey ?? "");
+    if (!key || tasks.has(key)) continue;
+    tasks.set(key, marker.task_title || marker.title || key);
+  }
+  bar.replaceChildren();
+  bar.hidden = tasks.size === 0;
+  for (const [key, title] of tasks) {
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.className = focusedTaskTab === key ? "task-tab is-active" : "task-tab";
+    tab.dataset.taskKey = key;
+    tab.textContent = title;
+    tab.title = title;
+    tab.addEventListener("click", () => {
+      focusedTaskTab = focusedTaskTab === key ? null : key;
+      for (const item of bar.querySelectorAll(".task-tab")) {
+        item.classList.toggle("is-active", item.dataset.taskKey === focusedTaskTab);
+      }
+      applyTaskFocus();
+      if (focusedTaskTab) scrollToTaskMarker(focusedTaskTab);
+    });
+    bar.append(tab);
+  }
+  applyTaskFocus();
+}
+
 const KILL_TASK_PATTERN = /消灭|击杀|杀死|击毙|刺杀|斩首|\bkill\b|eliminat/i;
 
 function isKillTaskMarker(marker) {
@@ -4774,6 +4830,7 @@ function renderMapTargets(markers, tasks = []) {
       pin.type = "button";
       pin.className = "map-marker";
       pin.dataset.kind = marker.point_kind || "objective";
+      pin.dataset.taskKey = String(marker.groupKey ?? "");
       pin.style.setProperty("--task-color", marker.taskColor);
       pin.style.left = `${marker.x_percent}%`;
       pin.style.top = `${marker.y_percent}%`;
@@ -4822,6 +4879,7 @@ function renderMapTargets(markers, tasks = []) {
     currentGroupContent?.append(buildMapPointRow(marker, pointHidden));
   }
   renderMapAnnotations();
+  renderTaskTabs(visibleMarkers);
   const taskCount = new Set(keyVisibleEntries.filter((entry) => !hiddenTaskIds.has(entry.groupKey))
     .map((entry) => entry.groupKey)).size;
   const hiddenPointCount = taskVisibleMarkers.length - visibleMarkers.length;
@@ -5942,6 +6000,13 @@ raidPanel.className = 'panel';
 raidPanel.innerHTML = `<h2>本局路线</h2><p>①选择地图 → ②拖动出生点 → ③选择可用撤离点，自动规划全部任务</p><button id="raidChooseMap" class="button">选择本局地图</button><div id="raidTasks"></div><label>撤离点（请核对游戏内可用条件）<select id="raidExit"></select></label><button id="raidBuild" class="button">生成建议路线</button><p id="raidStatus" role="status"></p><div id="raidItemsPanel" class="raid-items" hidden></div><ol id="raidSteps"></ol>`;
 const mapMainColumn = document.querySelector('.map-main-column');
 mapMainColumn.insertBefore(raidPanel, document.getElementById('mapImageFrame'));
+const taskTabsBar = document.createElement('div');
+taskTabsBar.id = 'taskTabs';
+taskTabsBar.className = 'task-tabs';
+taskTabsBar.hidden = true;
+taskTabsBar.setAttribute('role', 'tablist');
+taskTabsBar.setAttribute('aria-label', '地图任务点位');
+mapMainColumn.insertBefore(taskTabsBar, document.getElementById('mapImageFrame'));
 const raidDialog = document.createElement('dialog');
 raidDialog.innerHTML = '<h2>这局想打哪张地图？</h2><select id="raidMapChoice"></select><button id="raidMapConfirm" class="button">选这张地图</button><button id="raidMapLater" class="button">稍后选择</button>';
 document.body.append(raidDialog);

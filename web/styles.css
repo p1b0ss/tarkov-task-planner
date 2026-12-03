@@ -1621,3 +1621,32 @@ textarea:focus-visible,
 .tasks-dialog-section { margin: 18px 0 8px; color: #b9c4d2; font-size: 14px; }
 #tasksDialogBody #tasksPanel .panel-heading h2 { display: none; }
 
+
+/* Task point tabs above the map */
+.task-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+.task-tabs[hidden] { display: none; }
+.task-tab {
+  flex: 0 0 auto;
+  max-width: 200px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.task-tab:hover { border-color: #76ff03; }
+.task-tab.is-active { background: #76ff03; border-color: #76ff03; color: #111; font-weight: 700; }
+.map-marker.is-dimmed { opacity: 0.25; }
+.map-marker.is-focused { z-index: 9; filter: drop-shadow(0 0 6px #76ff03); }
