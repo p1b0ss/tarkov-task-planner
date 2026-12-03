@@ -38,7 +38,7 @@
       <summary aria-label="打开快速跳转目录" title="快速跳转目录">目录</summary>
       <nav class="quick-nav-menu" aria-label="快速跳转目录">
         <a href="#screenshotPanel">截图识别</a>
-        <a href="#tasksPanel">任务清单</a>
+        <a href="#" id="openTasksButton">任务清单</a>
         <a href="#keyPlannerPanel">任务钥匙</a>
         <a href="#mapPlannerPanel">地图点位</a>
         <a href="#diagnosticsPanel">识别诊断与日志</a>
@@ -351,6 +351,14 @@
     </details>
 
   </main>
+
+  <dialog id="tasksDialog" class="tasks-dialog" aria-labelledby="tasksDialogTitle">
+    <div class="tasks-dialog-head">
+      <h2 id="tasksDialogTitle">任务清单</h2>
+      <button id="closeTasksDialogButton" class="button button-secondary button-small" type="button">关闭</button>
+    </div>
+    <div id="tasksDialogBody"></div>
+  </dialog>
 
   <dialog id="mobilePairingDialog" class="mobile-pairing-dialog" aria-labelledby="mobilePairingTitle">
     <div class="mobile-pairing-heading">

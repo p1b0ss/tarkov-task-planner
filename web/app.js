@@ -5865,6 +5865,27 @@ initializeTheme();
 setMapZoom(1);
 syncMapFullscreenButton();
 const hideoutPlannerResizeObserver = new ResizeObserver(syncHideoutMaterialsLayout);
+function moveTasksIntoDialog() {
+  const dialog = document.getElementById('tasksDialog');
+  const body = document.getElementById('tasksDialogBody');
+  const panel = document.getElementById('tasksPanel');
+  if (!dialog || !body || !panel) return;
+  body.append(panel);
+  const candidates = document.getElementById('screenshotCandidates');
+  if (candidates) {
+    const heading = document.createElement('h3');
+    heading.className = 'tasks-dialog-section';
+    heading.textContent = '截图添加记录';
+    body.append(heading, candidates);
+  }
+  document.getElementById('openTasksButton')?.addEventListener('click', (event) => {
+    event.preventDefault();
+    document.querySelector('.quick-nav[open]')?.removeAttribute('open');
+    if (!dialog.open) dialog.showModal();
+  });
+  document.getElementById('closeTasksDialogButton')?.addEventListener('click', () => dialog.close());
+}
+moveTasksIntoDialog();
 initializeLocalApp();
 setInterval(() => {
   refreshState();
