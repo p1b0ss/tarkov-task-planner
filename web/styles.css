@@ -1535,10 +1535,12 @@ textarea:focus-visible,
   height: 32px;
   transform: scale(var(--map-overlay-inverse-zoom, 1)) translate(-50%, -100%);
   transform-origin: bottom center;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: grab;
   filter: drop-shadow(0 2px 5px rgb(0 0 0 / 65%));
 }
 .raid-start-pin[hidden] { display: none; }
+.raid-start-pin.is-dragging { cursor: grabbing; filter: drop-shadow(0 0 6px rgb(118 255 3 / 80%)); }
 .raid-start-pin-head {
   position: absolute;
   top: 0;

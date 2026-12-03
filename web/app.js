@@ -5918,7 +5918,7 @@ function raidVisitOrder(start, targets, exit, ratio) {
 const raidPlan = { seen: new Set(), map: null, start: null, picking: false, ids: new Set() };
 const raidPanel = document.createElement('section');
 raidPanel.className = 'panel';
-raidPanel.innerHTML = `<h2>本局路线</h2><p>①选择地图 → ②点出生位置 → ③选择可用撤离点，自动规划全部任务</p><button id="raidChooseMap" class="button">选择本局地图</button><div id="raidTasks"></div><button id="raidStart" class="button">在地图上点出生位置</button><label>撤离点（请核对游戏内可用条件）<select id="raidExit"></select></label><button id="raidBuild" class="button">生成建议路线</button><p id="raidStatus" role="status"></p><div id="raidItemsPanel" class="raid-items" hidden></div><ol id="raidSteps"></ol>`;
+raidPanel.innerHTML = `<h2>本局路线</h2><p>①选择地图 → ②拖动出生点 → ③选择可用撤离点，自动规划全部任务</p><button id="raidChooseMap" class="button">选择本局地图</button><div id="raidTasks"></div><label>撤离点（请核对游戏内可用条件）<select id="raidExit"></select></label><button id="raidBuild" class="button">生成建议路线</button><p id="raidStatus" role="status"></p><div id="raidItemsPanel" class="raid-items" hidden></div><ol id="raidSteps"></ol>`;
 const mapMainColumn = document.querySelector('.map-main-column');
 mapMainColumn.insertBefore(raidPanel, document.getElementById('mapImageFrame'));
 const raidDialog = document.createElement('dialog');
@@ -5936,6 +5936,36 @@ raidStartPin.className = 'raid-start-pin';
 raidStartPin.hidden = true;
 raidStartPin.innerHTML = '<span class="raid-start-pin-head">出生</span><span class="raid-start-pin-tail"></span>';
 elements.mapCanvas.append(raidStartPin);
+function randomRaidStart() {
+  return { x_percent: 8 + Math.random() * 84, y_percent: 8 + Math.random() * 84, title: '出生位置' };
+}
+let raidPinDragging = false;
+raidStartPin.addEventListener('pointerdown', (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+  raidPinDragging = true;
+  raidStartPin.classList.add('is-dragging');
+  raidStartPin.setPointerCapture?.(event.pointerId);
+});
+raidStartPin.addEventListener('pointermove', (event) => {
+  if (!raidPinDragging) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const bounds = elements.mapCanvas.getBoundingClientRect();
+  const x = Math.min(98, Math.max(2, (event.clientX - bounds.left) / bounds.width * 100));
+  const y = Math.min(98, Math.max(2, (event.clientY - bounds.top) / bounds.height * 100));
+  raidPlan.start = { x_percent: x, y_percent: y, title: '出生位置' };
+  showRaidStartPin(raidPlan.start);
+});
+const endRaidPinDrag = (event) => {
+  if (!raidPinDragging) return;
+  raidPinDragging = false;
+  raidStartPin.classList.remove('is-dragging');
+  raidStartPin.releasePointerCapture?.(event.pointerId);
+  if (raidById('raidExit').value) raidById('raidBuild').click();
+};
+raidStartPin.addEventListener('pointerup', endRaidPinDrag);
+raidStartPin.addEventListener('pointercancel', endRaidPinDrag);
 function showRaidStartPin(point) {
   if (!point) { raidStartPin.hidden = true; return; }
   raidStartPin.style.left = `${point.x_percent}%`;
@@ -5965,14 +5995,19 @@ function raidPopulate(view) {
   if(!view || view.reference_only || view.reference_material) return;
   const changed=raidPlan.map!==view.map_id;
   raidClear();
-  if(changed) { raidPlan.map=view.map_id; raidPlan.start=null; raidPlan.ids.clear(); raidClear(); showRaidStartPin(null); }
+  if(changed) {
+    raidPlan.map=view.map_id; raidPlan.ids.clear(); raidClear();
+    raidPlan.start=randomRaidStart(); showRaidStartPin(raidPlan.start);
+  } else if(!raidPlan.start) {
+    raidPlan.start=randomRaidStart(); showRaidStartPin(raidPlan.start);
+  }
   const box=raidById('raidTasks'); box.replaceChildren();
   const skipped=(state?.tasks||[]).filter(task=>taskHiddenByKey(task) && (view.markers||[]).some(m=>String(m.task_id)===String(task.id)));
   box.textContent=skipped.length ? '缺少钥匙，跳过：'+skipped.map(t=>t.title).join('、') : '自动纳入本图所有有坐标的未完成任务。';
   const exits=raidById('raidExit'); const previous=exits.value; exits.replaceChildren(new Option('请选择游戏内可用撤离点',''));
   for(const item of view.annotations||[]) if(item.categories?.includes('pmc-exit')) exits.add(new Option(item.title,item.id));
   if(!changed) exits.value=previous;
-  raidById('raidStatus').textContent='无需勾选任务；缺少钥匙的任务自动跳过。路线为访问顺序示意，不包含障碍物绕行判断。';
+  raidById('raidStatus').textContent='出生点已随机放在地图上，可直接拖动调整；缺少钥匙的任务自动跳过，路线为访问顺序示意。';
   loadRaidItems(view);
 }
 
@@ -6055,19 +6090,6 @@ function renderRaidItems(panel, data) {
   }
 }
 raidById('raidExit').onchange=()=>{raidClear();if(raidPlan.start) raidById('raidBuild').click();};
-raidById('raidStart').onclick=()=>{setMapDrawingMode(false);raidPlan.picking=true;raidById('raidStatus').textContent='请在底图上点击出生位置。';elements.mapImageFrame.scrollIntoView({behavior:'smooth'});};
-elements.mapImageFrame.addEventListener('pointerdown',event=>{
-  if(!raidPlan.picking) return;
-  event.preventDefault();event.stopImmediatePropagation();
-  if(!mapView || mapView.map_id!==raidPlan.map || elements.mapImage.hidden) return;
-  const r=elements.mapCanvas.getBoundingClientRect();
-  const x=(event.clientX-r.left)/r.width*100,y=(event.clientY-r.top)/r.height*100;
-  if(x<0||x>100||y<0||y>100) return;
-  raidPlan.start={x_percent:x,y_percent:y,title:'出生位置'};raidPlan.picking=false;raidClear();
-  showRaidStartPin(raidPlan.start);
-  raidById('raidStatus').textContent='出生位置已选，请选择撤离点。';
-  if(raidById('raidExit').value) raidById('raidBuild').click();
-},true);
 function mergeRaidStops(route, radius = 3) {
   if (route.length <= 2) {
     return route.map((point, index) => ({
