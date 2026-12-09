@@ -1053,20 +1053,13 @@ class AssistantState:
             )
             return []
         tracked_tasks = self.store.list_tasks(profile_id)
-        pending_ids = {
-            str(candidate.get("source_task_id", ""))
-            for candidate in self.store.list_pending_task_candidates(profile_id)
-            if candidate.get("details_status") != "error"
-        }
         candidates = _match_screenshot_task_candidates(
             analysis, catalog_tasks, tracked_tasks, capture_id, profile_id
         )
-        return [
-            candidate
-            for candidate in candidates
-            if candidate.get("already_tracked")
-            or candidate["source_task_id"] not in pending_ids
-        ]
+        # Keep re-listing matches that are already waiting as candidates: the
+        # previous behaviour filtered them out, so a task that once landed in the
+        # pending store could never be imported again and looked "unrecognised".
+        return candidates
 
     def _retry_catalog_pending_captures(self, game_mode: str) -> None:
         with self.lock:
